@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <title>Lopes Pedidos de Compra & NFs de Entrada | SAP</title>
+    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./hub.css" />
+  </head>
+  <body>
+    <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="i-refresh" viewBox="0 0 24 24">
+        <path
+          d="M20 7v5h-5M4 17v-5h5M5 8a8 8 0 0 1 13-3l2 3M4 16l2 3a8 8 0 0 0 13-3"
+        />
+      </symbol>
+      <symbol id="i-arrow" viewBox="0 0 24 24">
+        <path d="M4 12h16m-6-6 6 6-6 6" />
+      </symbol>
+      <symbol id="i-sheet" viewBox="0 0 24 24">
+        <path d="M14 3H5v18h14V8Zm0 0v5h5M8 12h8m-8 4h8M8 8h2" />
+      </symbol>
+      <symbol id="i-branch" viewBox="0 0 24 24">
+        <path
+          d="M3 10h18L19 4H5Zm2 0v11h14V10M9 21v-7h6v7M2 21h20M8 4l-1 6m9-6 1 6"
+        />
+      </symbol>
+      <symbol id="i-check" viewBox="0 0 24 24">
+        <path d="m5 12 4 4L19 6" />
+      </symbol>
+    </svg>
+    <header class="app-header hub-header">
+      <div class="identity">
+        <div class="logo-space">
+          <img
+            src="../assets/logo-lopes.png"
+            alt="Lopes"
+            width="142"
+            height="36"
+          />
+        </div>
+        <span class="brand-divider"></span>
+        <div>
+          <strong>Pedidos de Compra & NFs de Entrada</strong
+          ><span>SAP BUSINESS ONE</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button
+          id="connection"
+          class="connection unknown"
+          title="Testar conexão com o SAP"
+        >
+          <span class="connection-dot"></span
+          ><span id="connection-label">Verificar conexão</span
+          ><svg><use href="#i-refresh" /></svg>
+        </button>
+        <span class="hub-version">VERSÃO <strong>1.1.0</strong></span>
+      </div>
+    </header>
+    <main class="hub-main">
+      <section class="hub-intro" aria-labelledby="hub-title">
+        <div class="eyebrow"><span></span>HUB DE COMPRAS</div>
+        <h1 id="hub-title">Compras e notas de entrada.</h1>
+        <p>
+          Acesse o módulo para sua operação, importe a planilha<br />e acompanhe
+          cada documento até o retorno do SAP.
+        </p>
+      </section>
+      <div class="hub-section-heading">
+        <h2>Seus módulos</h2>
+        <span>Uma escolha para cada operação</span>
+      </div>
+      <section class="module-grid" aria-label="Módulos de compras">
+        <button
+          type="button"
+          class="module-card"
+          data-module="orders"
+          aria-labelledby="orders-title"
+        >
+          <span class="module-top"
+            ><span class="module-icon"
+              ><svg><use href="#i-sheet" /></svg></span
+            ><span class="module-category">PEDIDOS DE COMPRA</span></span
+          >
+          <strong id="orders-title" class="module-title"
+            >Pedidos<br />de compra</strong
+          >
+          <span class="module-description"
+            >Importe os dados dos fornecedores e crie pedidos de compra. Confira
+            filial, depósito e responsável antes de enviar.</span
+          >
+          <span class="module-resume" id="orders-resume"
+            >11 colunas · Filial, depósito e responsável</span
+          >
+          <span class="module-bottom"
+            ><span id="orders-action">Acessar módulo</span
+            ><svg><use href="#i-arrow" /></svg>
+          </span>
+        </button>
+        <button
+          type="button"
+          class="module-card"
+          data-module="invoices"
+          aria-labelledby="invoices-title"
+        >
+          <span class="module-top"
+            ><span class="module-icon"
+              ><svg><use href="#i-branch" /></svg></span
+            ><span class="module-category">NOTAS DE ENTRADA</span></span
+          >
+          <strong id="invoices-title" class="module-title"
+            >Notas<br />de entrada</strong
+          >
+          <span class="module-description"
+            >Gere notas a partir dos pedidos de compra. Informe o pedido e as
+            datas; os demais dados vêm do SAP.</span
+          >
+          <span class="module-resume" id="invoices-resume"
+            >3 colunas · Pedido e datas</span
+          >
+          <span class="module-bottom"
+            ><span id="invoices-action">Acessar módulo</span
+            ><svg><use href="#i-arrow" /></svg>
+          </span>
+        </button>
+      </section>
+      <p class="hub-hint">
+        <span></span>Cada módulo mantém seu próprio lote. Você pode voltar a
+        esta tela sem perder a conferência.
+      </p>
+      <div id="hub-notice" class="notice" role="status" hidden></div>
+    </main>
+    <script type="module" src="./hub.js"></script>
+  </body>
+</html>
