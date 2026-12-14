@@ -1,201 +1,527 @@
-﻿# Lopes Pedidos de Compra SAP
+<div align="center">
+  <img src="assets/logo-lopes.png" alt="Lopes" width="180">
 
-Aplicativo desktop Windows com dois módulos para criar pedidos de compra e notas de entrada no SAP Business One a partir de Excel. Projeto independente em `CriaçãoDePedidosCompraEmMassa - Fiscal - B1`, versão 1.1.1, reutilizando a identidade e a estrutura segura dos aplicativos Lopes anteriores.
+  <h1>SAP Electron — Pedidos de Compra e Notas de Entrada</h1>
+  <p>Automação de documentos de compras em lote no SAP Business One por meio do Service Layer.</p>
 
-## Executar
+  <img src="https://img.shields.io/badge/Versão-1.1.1-EB194B" alt="Versão 1.1.1">
+  <img src="https://img.shields.io/badge/Electron-45.5-47848F?logo=electron&logoColor=white" alt="Electron 45.5">
+  <img src="https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white" alt="Node.js 24+">
+  <img src="https://img.shields.io/badge/JavaScript-F7DF1E?logo=javascript&logoColor=black" alt="JavaScript">
+  <img src="https://img.shields.io/badge/SAP-Business%20One-0FAAFF?logo=sap&logoColor=white" alt="SAP Business One">
+  <img src="https://img.shields.io/badge/Windows-x64-0078D4" alt="Windows x64">
+  <img src="https://img.shields.io/badge/Configuração-AES--256--GCM-555555" alt="Configuração cifrada">
+</div>
 
-Node.js 24 e npm. Versões instaladas/verificadas: Node 24.14.1, Electron 45.5.0, electron-builder 26.18.0. Main/Preload e serviços CommonJS; Renderer em módulos ES, sem framework adicional.
+## Visão geral
+
+O **Lopes Pedidos de Compra SAP** é uma aplicação desktop que automatiza a criação de pedidos de compra e notas fiscais de entrada a partir de planilhas Excel. Um hub permite alternar entre dois módulos independentes, com modelos, consultas, processamento, resultados e históricos próprios.
+
+| Módulo | Entidade SAP | Operação |
+| --- | --- | --- |
+| Pedidos de compra | PurchaseOrders | Criar um pedido com uma linha de item por linha da planilha |
+| Notas de entrada | PurchaseInvoices | Criar uma nota vinculada à linha 0 de um pedido existente |
+
+A importação prepara os dados mediante consultas ao SAP, sem criar documentos. O envio exige confirmação explícita da quantidade e base de destino. Não existe encadeamento automático entre os módulos: para criar notas, importe a planilha correspondente com os números dos pedidos existentes.
+
+## Funcionalidades
+
+- Hub com dois módulos e preservação independente dos últimos lotes.
+- Importação XLSX/XLSM, download de modelos XLSX e exportação de resultados.
+- Validação de campos, datas, números e estrutura das planilhas.
+- Consulta de filial por sigla e responsável por e-mail no módulo de pedidos.
+- Consulta de documentos-base por DocNum no módulo de notas.
+- Conferência dos identificadores SAP antes do envio.
+- Até cinco trabalhadores concorrentes em cada etapa.
+- Indicadores, pesquisa, filtros, paginação e status individuais.
+- Persistência da intenção de envio, recuperação de operações interrompidas e tratamento de resultados incertos.
+- Distribuições ZIP, Portable e NSIS com configuração AES-256-GCM.
+
+## Stack tecnológica
+
+| Tecnologia | Versão / finalidade |
+| --- | --- |
+| JavaScript | CommonJS no Main/Preload e módulos ES no Renderer |
+| Node.js | 24+ recomendado para desenvolvimento |
+| Electron | ^45.5.0 — desktop e IPC |
+| HTML5 / CSS3 | Interface sem framework adicional |
+| ExcelJS | ^4.4.0 — planilhas |
+| dotenv | ^17.2.3 — configuração |
+| node:crypto | AES-256-GCM e hashes |
+| SAP Business One Service Layer | HTTPS / REST / OData |
+| electron-builder | ^26.0.12 — empacotamento |
+| Playwright | ^1.56.1 — testes de interface |
+| pdfjs-dist | ^6.2.108 — utilitário de leitura de PDF |
+
+As faixas correspondem ao [package.json](package.json); o lockfile registra as versões resolvidas. O histórico de desenvolvimento menciona Node.js 24.14.1, Electron 45.5.0 e electron-builder 26.18.0.
+
+## Arquitetura
+
+```mermaid
+flowchart TD
+    A["Hub — seleção do módulo"] --> B["Pedidos de compra"]
+    A --> C["Notas de entrada"]
+    B <-->|IPC| D["Main / Preload"]
+    C <-->|IPC| D
+    D --> E["Registro de módulos"]
+    E --> F["Domínio, Excel e processador de pedidos"]
+    E --> G["Domínio, Excel e processador de notas"]
+    F --> H["Service Client compartilhado"]
+    G --> H
+    I["Configuração privada"] --> H
+    H <-->|HTTPS / OData| J["SAP Business One"]
+    F --> K["last-batch.json"]
+    G --> L["last-invoices-batch.json"]
+    F --> M["Relatório de pedidos"]
+    G --> N["Relatório de notas"]
+```
+
+O Main centraliza configuração, arquivos, sessão e chamadas SAP. O Renderer usa IPC restrito; a origem da chamada é validada contra a janela, frame principal e página do módulo ativo.
+
+### Estrutura do projeto
+
+```text
+SAP-Electron-Cria-oDePedidoDeCompra-NFs/
+├── assets/                         # Logo, ícone e Lopes Sans
+├── documentacao/                   # Manual operacional em DOCX e PDF
+├── electron/
+│   ├── main.cjs                    # Janela, IPC e operações
+│   ├── preload.cjs                 # Ponte IPC
+│   ├── modules.cjs                 # Registro dos módulos
+│   ├── batch-store.cjs             # Persistência independente
+│   ├── config.cjs                  # Configuração privada
+│   ├── redact.cjs                  # Mascaramento de segredos
+│   ├── domain.cjs                  # Domínio de pedidos
+│   ├── spreadsheet.cjs             # Excel de pedidos
+│   ├── processor.cjs               # Fila de pedidos
+│   ├── service-layer.cjs           # Operações de pedidos
+│   ├── service-client.cjs          # Transporte e sessões compartilhados
+│   └── modules/invoices/
+│       ├── domain.cjs              # Domínio e payload de notas
+│       ├── spreadsheet.cjs         # Excel de notas
+│       ├── processor.cjs           # Fila de notas
+│       └── service-layer.cjs       # Consulta e criação de notas
+├── scripts/
+│   ├── security/
+│   │   ├── envelope.cjs
+│   │   ├── runtime-generator.cjs
+│   │   ├── verify.cjs
+│   │   └── windows-builder.cjs
+│   ├── build-release.cjs
+│   ├── prepare-release.cjs
+│   ├── require-secure-build.cjs
+│   ├── read-brand.mjs
+│   ├── start.cjs
+│   └── verify-ui.cjs
+├── src/
+│   ├── hub.html / hub.js / hub.css
+│   ├── index.html                  # Pedidos
+│   ├── invoices.html               # Notas
+│   ├── app.js / components.js
+│   └── styles.css
+├── tests/
+│   ├── purchases.test.cjs
+│   ├── invoices.test.cjs
+│   └── security.test.cjs
+├── .env.example
+├── .gitignore
+├── CHANGELOG.md
+├── package.json
+├── package-lock.json
+└── README.md
+```
+
+A interface preserva a identidade Lopes, com logo original, fontes Lopes Sans locais, vermelho #EB194B e verde #46DCAA para sucesso.
+
+## Instalação e configuração
+
+### Pré-requisitos
+
+Windows x64, Node.js 24+, npm, Git, acesso HTTPS ao Service Layer e usuário autorizado a consultar cadastros e criar documentos de compras. Homologue cadastros, UDFs, séries fiscais e permissões na base de testes.
 
 ```powershell
+git clone https://github.com/yolmat/SAP-Electron-Cria-oDePedidoDeCompra-NFs.git
+cd SAP-Electron-Cria-oDePedidoDeCompra-NFs
 npm ci
+Copy-Item .env.example .env
+```
+
+Preencha a configuração local com os dados autorizados. Exemplo fictício:
+
+```dotenv
+SAP_BASE_URL=https://sap.exemplo.com:50000/b1s/v1/
+SAP_COMPANY_DB=BASE_HOMOLOGACAO
+SAP_USERNAME=usuario_integracao
+SAP_PASSWORD=
+SAP_TIMEOUT_MS=60000
+SAP_TLS_REJECT_UNAUTHORIZED=true
+```
+
+| Variável | Finalidade |
+| --- | --- |
+| SAP_BASE_URL | URL HTTPS do Service Layer |
+| SAP_COMPANY_DB | Base de destino |
+| SAP_USERNAME | Usuário SAP |
+| SAP_PASSWORD | Senha SAP |
+| SAP_TIMEOUT_MS | Timeout; padrão 60000 ms, mínimo 1000 |
+| SAP_TLS_REJECT_UNAUTHORIZED | Validação do certificado TLS; habilitada por padrão |
+
+**Atenção:** o código permite desabilitar a validação de certificado com SAP_TLS_REJECT_UNAUTHORIZED=false. Isso compromete a autenticação do servidor TLS; mantenha a validação ativa e corrija a cadeia de certificados, especialmente em produção.
+
+Em desenvolvimento, o Main lê o .env na raiz ou, se ausente, na pasta userData. Variáveis herdadas têm precedência em snapshot privado. Em produção, exige o envelope cifrado correspondente, sem fallback para plaintext.
+
+```powershell
 npm start
 ```
 
-O .env local foi preparado com a base de testes solicitada. Em um novo checkout, copie .env.example para .env e preencha a configuração. As credenciais nunca são disponibilizadas pelo Preload ou Renderer. Não versione o .env.
+## Guia de utilização
 
-| Comando | Resultado |
-| --- | --- |
-| npm test | Regras de compras, integração simulada, Excel e segurança |
-| npm run test:ui | Fluxo completo no Electron com SAP simulado |
-| npm run test:ui:packaged | Mesmo fluxo no executável empacotado |
-| npm run build | ZIP em dist/secure/zip |
-| npm run build:portable | EXE portátil em dist/secure/portable |
-| npm run build:installer | Setup NSIS em dist/secure/nsis |
-| npm run build:all | ZIP, portátil e Setup em dist/secure/all |
+1. Selecione o módulo no hub e verifique a conexão.
+2. Baixe o modelo atualizado e preencha a primeira aba.
+3. Anexe a planilha. Aguarde a leitura e as consultas preparatórias.
+4. Confira os dados e os identificadores retornados pelo SAP.
+5. Corrija linhas inválidas e reimporte quando necessário.
+6. Clique em Enviar ao SAP e confirme quantidade e base.
+7. Acompanhe os retornos e exporte o resultado antes de substituir o lote.
+8. Use Voltar ao início para alternar de módulo.
 
-Distribua o Setup, o portátil ou o ZIP completo. O EXE de win-unpacked precisa dos arquivos vizinhos. Nome do produto: Lopes Pedidos de Compra SAP. Identificador: br.com.lopes.pedidoscomprasap. O projeto possui identidade própria e não substitui os programas de vendas/faturamento.
+Durante operações, envio, importação, exportação, troca de módulo e fechamento normal da janela ficam bloqueados. Cada módulo preserva seu próprio histórico.
 
-## Tela inicial e módulos
+### Validações comuns
 
-Ao abrir o aplicativo, escolha **Pedidos de compra** ou **Notas de entrada**. O botão Voltar ao início permite trocar de módulo mantendo a conferência e os resultados. Durante leitura, consulta, gravação e envio, a troca de módulo e o fechamento ficam bloqueados.
+- Arquivos XLSX ou XLSM, até 20 MB e 50.000 linhas.
+- Cabeçalho na primeira linha e dados a partir da segunda, com ordem fixa.
+- Cabeçalhos normalizados quanto a acentos, caixa e caracteres não alfanuméricos.
+- Fórmulas nos campos de entrada não são aceitas; cole valores.
+- Datas Excel, números seriais de data, DD/MM/AAAA ou AAAA-MM-DD; anos de 1900 a 2100.
+- Linhas vazias nos campos do modelo são ignoradas; utilize somente as colunas previstas.
+- Dados inválidos bloqueiam o envio do lote. Erros de consulta excluem a linha afetada do envio; as linhas pendentes precisam estar preparadas.
 
-O módulo Pedidos de compra usa a planilha de doze colunas, incluindo Deposito (F) e Natureza do Rendimento (K), as consultas de filial/usuário na importação, o payload PurchaseOrders e a exportação com Pedido. A atualização mantém nome do produto, appId e nome interno do aplicativo; o instalador atualiza o mesmo produto. O lote existente continua no arquivo last-batch.json. Notas usam um arquivo separado, last-invoices-batch.json, no mesmo diretório de dados da aplicação. Falha ao ler um histórico não descarta o histórico do outro módulo.
+## Módulo 1 — Pedidos de compra
 
-Planilha padrão e Exportar resultado sempre correspondem ao módulo aberto. Ambos os modelos também acompanham ZIP, portátil e Setup.
+### Layout da planilha
 
-## Notas de entrada — PurchaseInvoices
+Modelo: `Lopes_Planilha_Pedidos_Compra.xlsx`. Todos os 12 campos são obrigatórios.
 
-A primeira aba do Excel deve conter exatamente três colunas obrigatórias, nesta ordem:
-
-| Coluna | Cabeçalho | Uso |
+| Col. | Cabeçalho Excel | Destino / regra |
 | --- | --- | --- |
-| A | Código do Pedido | DocNum do pedido de compra, inteiro positivo |
-| B | Data de Documento | DocDate da nota, data BR, ISO ou célula Excel |
-| C | Data de Vencimento | DocDueDate da nota, data BR, ISO ou célula Excel |
+| A | Código do Fornecedor | CardCode (texto) |
+| B | Data de Documento | DocDate (data) |
+| C | Data de Vencimento | DocDueDate (data) |
+| D | NFSE | NumAtCard (texto) |
+| E | Sigla da Empresa Lopes | Consulta BusinessPlaces → BPLID |
+| F | Deposito | DocumentLines[0].WarehouseCode (texto) |
+| G | Item | DocumentLines[0].ItemCode (texto) |
+| H | Quantidade | DocumentLines[0].Quantity (número positivo) |
+| I | Valor do Pedido | DocumentLines[0].Price (preço unitário positivo) |
+| J | Centro de Custo | DocumentLines[0].CostingCode (texto) |
+| K | Natureza do Rendimento | U_TX_CodNatRend (texto no cabeçalho) |
+| L | Usuário | E-mail → EmployeesInfo.EmployeeID |
 
-Não há campos adicionais a preencher. Fórmulas, datas inválidas, linhas com colunas extras e códigos de pedido repetidos no mesmo arquivo são bloqueados. Os limites são os mesmos do módulo de pedidos: 20 MB e 50.000 linhas.
+A grafia legada Código do Fonecedor também é aceita. Use o modelo 1.1.1: versões anteriores não possuem todos os campos obrigatórios. Preserve zeros à esquerda em códigos, NFSE, depósito e natureza do rendimento usando células de texto.
 
-Ao anexar a planilha, a aplicação faz Login e consulta PurchaseOrders por DocNum, com paginação e cache por pedido no lote. O $select inclui **DocEntry,CardCode,NumAtCard,BPL_IDAssignedToInvoice**. A consulta precisa retornar exatamente um pedido com todos esses campos válidos. Ausência, ambiguidade ou dados incompatíveis geram o motivo na linha e impedem seu envio. Ao terminar todas as consultas, faz Logout. Anexar não cria notas.
+### Regras de negócio
 
-A tabela possui dez colunas: Situação; Código do Pedido; Data de Documento; Data de Vencimento; Fornecedor; Filial; SequenceCode; Número da Nota; DocEntry do Pedido; BaseLine. As três primeiras informações de dados vêm do Excel; as demais vêm do pedido ou das constantes. BaseType 22 é constante e está informado no resumo do módulo. O cabeçalho e a situação permanecem fixos durante a rolagem. A contagem exibe linhas importadas, notas criadas, sem envio e com pendência.
+- Uma linha cria um pedido com um item, sem agrupamento por fornecedor ou NFSE.
+- BPLID identifica a empresa e é obtido por sigla; WarehouseCode vem exclusivamente da coluna F, sem consulta ou derivação do BPLID.
+- DocumentsOwner recebe o EmployeeID consultado pelo e-mail.
+- Natureza do Rendimento é obrigatória e enviada como string no cabeçalho.
+- Price é o preço unitário, não o total: quantidade 2 e Price 100 representam valor-base de 200 antes das demais regras SAP. Não existe DocTotal no payload.
+- Quantidade pode ser fracionada. Valores brasileiros como 1.250,50 são aceitos; prefira células numéricas para evitar ambiguidade de separadores.
+- Usage é a constante textual "16"; Comments é "Pedido de compra criado via API".
 
-Enviar ao SAP abre uma nova sessão e envia uma nota por linha preparada, com até cinco chamadas simultâneas. Os dados consultados e exibidos são reutilizados, sem nova consulta de pedido durante o POST. O resultado é atualizado por requisição; o Logout ocorre depois de todas as chamadas. Linhas com erro de consulta não são enviadas; linhas inválidas precisam ser corrigidas antes de processar o lote.
+A tabela apresenta 16 colunas (situação + 12 entradas + BPLID, WarehouseCode e EmployeeID). Não há validação de duplicidade de NFSE no módulo de pedidos.
 
-O destino de criação é **POST PurchaseInvoices**. A referência a PurchaseOrders na descrição de envio foi interpretada como referência à consulta do documento-base, pois o módulo solicitado cria notas de entrada. O payload tem esta forma:
+### Consultas e criação
+
+```http
+GET /b1s/v1/BusinessPlaces?$filter=U_UPP_SiglaEmpresa eq 'SIGLA'&$select=BPLID
+GET /b1s/v1/EmployeesInfo?$filter=eMail eq 'usuario@example.com'&$select=EmployeeID
+POST /b1s/v1/PurchaseOrders
+```
+
+Cada consulta precisa resolver exatamente um cadastro com identificador inteiro positivo. O cache de siglas/e-mails vale apenas durante a preparação do lote. Os identificadores já conferidos são reutilizados na criação, sem repetir essas consultas.
+
+### Exemplo de payload
+
+Códigos fictícios, apenas para ilustrar o contrato da API:
 
 ```json
 {
-  "CardCode": "FPJ004074",
+  "CardCode": "FPJ000001",
+  "DocDate": "2026-12-14",
+  "DocDueDate": "2026-12-20",
+  "NumAtCard": "001270",
+  "BPL_IDAssignedToInvoice": 12,
+  "DocumentsOwner": 29,
+  "U_TX_CodNatRend": "0001",
+  "Comments": "Pedido de compra criado via API",
+  "DocumentLines": [
+    {
+      "ItemCode": "ITEM-EXEMPLO",
+      "Quantity": 1,
+      "Price": 1250.50,
+      "WarehouseCode": "0007",
+      "CostingCode": "CC01",
+      "Usage": "16"
+    }
+  ]
+}
+```
+
+DocumentsOwner, BPL_IDAssignedToInvoice, Quantity e Price são números; os demais campos do exemplo são strings. Total, impostos, contabilização e eventuais procedimentos de aprovação são determinados pelo SAP. A aplicação não implementa acompanhamento de aprovações ou criação de esboços como fluxo separado.
+
+## Módulo 2 — Notas fiscais de entrada
+
+### Layout da planilha
+
+Modelo: `Lopes_Planilha_Notas_Entrada.xlsx`. Todos os três campos são obrigatórios.
+
+| Col. | Cabeçalho Excel | Destino / regra |
+| --- | --- | --- |
+| A | Código do Pedido | DocNum do pedido de compra |
+| B | Data de Documento | DocDate da nota |
+| C | Data de Vencimento | DocDueDate da nota |
+
+O código do pedido é um inteiro positivo até 2147483647. O módulo bloqueia números de pedido repetidos na planilha e verifica também a unicidade do DocEntry entre linhas preparadas para envio.
+
+### Consulta do pedido-base
+
+```http
+GET /b1s/v1/PurchaseOrders?$filter=DocNum eq 12345&$select=DocEntry,CardCode,NumAtCard,BPL_IDAssignedToInvoice
+```
+
+A consulta percorre as páginas e exige exatamente um pedido válido. DocEntry, fornecedor, filial e NumAtCard são recuperados para conferência, com cache por DocNum durante a preparação.
+
+| Campo da nota | Origem |
+| --- | --- |
+| CardCode | Fornecedor do pedido |
+| BPL_IDAssignedToInvoice | Filial do pedido |
+| DocDate / DocDueDate | Planilha |
+| SequenceCode | -2 (number) |
+| SequenceModel | "46" (string fixa desde 1.1.1) |
+| SequenceSerial | NumAtCard do pedido convertido para inteiro |
+| DocumentLines[0].BaseType | 22 (pedido de compra) |
+| DocumentLines[0].BaseEntry | DocEntry do pedido |
+| DocumentLines[0].BaseLine | 0 (primeira linha) |
+
+SequenceSerial aceita somente dígitos representando inteiro positivo até 2147483647. O valor textual 001270 torna-se 1270; NF-1270 e valores vazios são rejeitados. O modelo não permite sobrescrever SequenceModel nem escolher outra BaseLine.
+
+A tabela possui dez colunas: situação, três entradas e fornecedor, filial, SequenceCode, número da nota (SequenceSerial), DocEntry do pedido e BaseLine.
+
+### Exemplo de payload
+
+```http
+POST /b1s/v1/PurchaseInvoices
+Content-Type: application/json
+```
+
+```json
+{
+  "CardCode": "FPJ000001",
   "BPL_IDAssignedToInvoice": 12,
   "DocDate": "2026-12-14",
   "DocDueDate": "2026-12-20",
   "SequenceCode": -2,
   "SequenceModel": "46",
   "SequenceSerial": 1270,
-  "DocumentLines": [{ "BaseType": 22, "BaseEntry": 37409, "BaseLine": 0 }]
+  "DocumentLines": [
+    {
+      "BaseType": 22,
+      "BaseEntry": 37409,
+      "BaseLine": 0
+    }
+  ]
 }
 ```
 
-CardCode é texto; filial, SequenceCode, SequenceSerial, BaseType, BaseEntry e BaseLine são números. SequenceModel é sempre a string "46", incluída automaticamente, sem campo na planilha de notas. SequenceSerial vem de NumAtCard do pedido. Só são aceitos inteiros positivos até 2147483647, sem prefixos, separadores ou perda silenciosa de caracteres. Por exemplo, NumAtCard textual 001270 é enviado como número 1270. NumAtCard vazio ou NF-1270 gera erro na linha. Essa propriedade numérica está documentada na [referência oficial SAP](https://help.sap.com/doc/089315d8d0f8475a9fc84fb919b501a3/10.0/en-US/SDKhelp/SAPbobsCOM~Documents~SequenceSerial.html). A entidade de criação está na [referência do Service Layer](https://help.sap.com/doc/056f69366b5345a386bb8149f1700c19/10.0/en-US/Service%20Layer%20API%20Reference.html).
+> **Limites:** somente a primeira linha do pedido é vinculada. Não há cópia das demais linhas, agrupamento ou alteração explícita do pedido-base. O código não consulta previamente aprovação, saldo aberto da linha, status de cancelamento nem existência de outra nota vinculada. O SAP aplica suas próprias validações. Confirme essas condições e homologue o modelo fiscal antes de operar em produção.
 
-A regra solicitada usa somente a **linha 0** do pedido. Não há agrupamento de pedidos, cópia automática de outras linhas nem alteração do pedido de origem. As demais regras fiscais são avaliadas pelo SAP. Homologue a operação na base de testes antes do uso operacional.
+## Integração SAP Business One
 
-O montador, leitor e processador ficam em electron/modules/invoices/. O arquivo service-layer.cjs desse módulo contém getOrder e createInvoice; autenticação, cookies, HTTP, paginação e mascaramento são compartilhados em electron/service-client.cjs. Nenhuma função IPC retorna credenciais.
+Base de referência: /b1s/v1/.
 
-O relatório de notas começa pela coluna **Nota**, contendo o DocNum criado, e inclui situação, dados consultados, retorno Service Layer, DocEntry da nota e resposta SAP mascarada. Notas bem-sucedidas ficam Nota criada. Falhas exibem código/motivo SAP; timeout, conexão interrompida ou sucesso sem identificadores ficam Conferir no SAP e não são repetidos automaticamente. Envios interrompidos recuperados também ficam incertos.
-
-A aplicação impede repetição dentro do lote; o endpoint não oferece uma chave de idempotência transacional neste fluxo. Antes de reimportar o mesmo pedido, confira o SAP, especialmente quando houver resultado incerto.
-
-## Planilha padrão — Pedidos de compra
-
-O modelo possui **doze campos**, incluindo **Natureza do Rendimento na coluna K** e **Deposito na coluna F**, após Sigla da Empresa Lopes. A tabela possui **16 colunas: situação + doze entradas + BPLID, WarehouseCode e EmployeeID**. BPLID e EmployeeID são consultados no SAP durante a importação; WarehouseCode vem exclusivamente de Deposito. Baixe o novo modelo: arquivos antigos precisam incluir os campos obrigatórios atuais, incluindo Natureza do Rendimento (K) e Usuário (L).
-
-Primeira aba, cabeçalho na linha 1 e dados a partir da linha 2:
-
-| # | Cabeçalho | Destino/regra |
+| Método | Endpoint | Finalidade |
 | --- | --- | --- |
-| 1 | Código do Fornecedor | CardCode, texto obrigatório |
-| 2 | Data de Documento | DocDate, data obrigatória |
-| 3 | Data de Vencimento | DocDueDate, data obrigatória |
-| 4 | NFSE | NumAtCard, texto obrigatório |
-| 5 | Sigla da Empresa Lopes | Consulta BusinessPlaces para obter BPLID |
-| 6 | Deposito | WarehouseCode, texto obrigatório, independente do BPLID |
-| 7 | Item | ItemCode, texto obrigatório |
-| 8 | Quantidade | Quantity, número positivo |
-| 9 | Valor do Pedido | Price, preço unitário positivo |
-| 10 | Centro de Custo | CostingCode, texto obrigatório |
-| 11 | Natureza do Rendimento | U_TX_CodNatRend no cabeçalho do pedido, texto obrigatório |
-| 12 | Usuário | E-mail para consulta em EmployeesInfo |
+| POST | /Login | Autenticação |
+| GET | /BusinessPlaces | BPLID por sigla |
+| GET | /EmployeesInfo | EmployeeID por e-mail |
+| POST | /PurchaseOrders | Criar pedido |
+| GET | /PurchaseOrders | Consultar pedido-base |
+| POST | /PurchaseInvoices | Criar nota de entrada |
+| POST | /Logout | Encerrar sessão |
 
-Todos os campos são obrigatórios. O cabeçalho também aceita a grafia original Código do Fonecedor; acentos e caixa são normalizados. A ordem é fixa. Formatos XLSX e XLSM, até 20 MB e 50.000 linhas. Linhas totalmente vazias são ignoradas. Fórmulas não são aceitas; cole valores.
+O [service-client.cjs](electron/service-client.cjs) concentra HTTPS, cookies, timeout, paginação, renovação de sessão e mascaramento. Os parâmetros OData são codificados e apóstrofos escapados nas buscas textuais. Links de paginação fora da origem/base, ciclos e mais de 1.000 páginas são recusados.
 
-Datas podem ser células reais de data, DD/MM/AAAA ou ISO AAAA-MM-DD. Neste projeto, ISO segue ano-mês-dia sem a inversão legada de outros aplicativos. Datas inválidas são bloqueadas.
+A sessão é renovada conforme a validade calculada; um GET com HTTP 401 renova a sessão e repete a consulta uma vez. POST de criação nunca é repetido automaticamente. O teste de conexão faz Login e Logout. Preparação e criação têm sessões próprias, com tentativa de Logout depois de todos os trabalhadores.
 
-Valores brasileiros como 1.250,50 são convertidos para números JSON. Prefira células numéricas ou vírgula decimal para preços fracionados. Quantidade pode ser fracionada. Price é o preço unitário: quantidade 2 e Price 100 resultam em uma linha cujo valor é calculado pelo SAP. Não há DocTotal no payload.
+### Fluxo dos dois módulos
 
-Códigos e NFSE devem ser preenchidos como texto para preservar zeros à esquerda. O modelo configura esses campos como Texto e não contém linhas faturáveis de exemplo.
+```mermaid
+flowchart TD
+    A["Selecionar módulo e importar Excel"] --> B["Validar planilha"]
+    B --> C["Login — preparação"]
+    C --> D{"Módulo"}
+    D -->|Pedidos| E["Consultar filial e usuário"]
+    D -->|Notas| F["Consultar pedido-base"]
+    E --> G["Persistir dados resolvidos e Logout"]
+    F --> G
+    G --> H{"Linhas válidas e pendentes preparadas?"}
+    H -->|Não| I["Corrigir e reimportar"]
+    H -->|Sim| J["Confirmar quantidade e base"]
+    J --> K["Login — criação"]
+    K --> L["Persistir intenção antes do POST"]
+    L --> M{"Módulo"}
+    M -->|Pedidos| N["POST PurchaseOrders"]
+    M -->|Notas| O["POST PurchaseInvoices"]
+    N --> P["Classificar retorno por linha"]
+    O --> P
+    P --> Q["Salvar resultados e Logout"]
+    Q --> R["Exportar relatório Excel"]
+```
 
-## Fluxo de processamento
+## Status, persistência e relatórios
 
-1. Anexar a planilha lê e valida todas as linhas. Em seguida, faz Login e consulta a filial pela sigla e o responsável pelo e-mail, com até cinco trabalhadores e cache por sigla/e-mail no mesmo lote.
-2. Os resultados aparecem antes do envio: BPLID da empresa, WarehouseCode do depósito e EmployeeID do responsável, em três colunas adicionais. Os dados originais da planilha são preservados. Não são criados pedidos nesta etapa. Logout ocorre ao terminar todas as consultas.
-3. Ausência ou ambiguidade de cadastro gera erro na linha, exibindo o motivo e os identificadores que puderam ser resolvidos. O botão de envio exige leitura/consulta concluídas, nenhuma linha inválida e identificadores válidos para todas as linhas pendentes. As linhas com erro de consulta não são enviadas.
-4. A confirmação nativa mostra quantidade e base de destino. Um novo Login abre a sessão de criação; os IDs previamente exibidos são reutilizados sem repetir consultas de filial/usuário nesta etapa.
-5. Uma linha da planilha gera um pedido com uma linha de item. Não há agrupamento por fornecedor/NFSE. Até cinco linhas são enviadas simultaneamente.
-6. Antes do POST, a intenção de envio é salva. Cada retorno atualiza a tabela. Sucesso mostra Pedido criado, DocNum e DocEntry; falhas mostram o código/motivo retornado pelo Service Layer.
-7. O Logout da criação aguarda todos os trabalhadores. Não existe repetição automática de POST.
-
-A situação inicial é Sem envio. Consultas e envios têm estados próprios. Erros de rede após envio, timeout, HTTP de servidor ou sucesso sem identificadores válidos ficam Conferir no SAP. O POST nunca é repetido automaticamente. Linhas finalizadas com sucesso, erro ou resultado incerto não são reenviadas pelo mesmo lote.
-
-Linhas inválidas bloqueiam o lote até correção e nova importação. Falha de login preserva as linhas pendentes. Falhas de persistência impedem o envio sem registro da intenção; trabalhadores em andamento são aguardados antes do logout.
-
-A conexão pode ser verificada pelo botão do cabeçalho: Login seguido de Logout. Durante qualquer operação, importação, exportação e novo processamento ficam bloqueados; a janela também impede fechamento durante uma operação.
-
-## Rotas
-
-As funções reutilizáveis ficam em electron/service-layer.cjs. A especificação solicita três funções, mas define duas consultas, criação, autenticação e encerramento; cada operação foi mantida em função própria.
-
-| Função | Método/recurso |
+| Estado | Significado |
 | --- | --- |
-| login | POST Login com CompanyDB, Password e UserName da configuração privada |
-| ping | Login e Logout |
-| getBranch | GET BusinessPlaces?$filter=U_UPP_SiglaEmpresa eq '{sigla}'&$select=BPLID |
-| getOwner | GET EmployeesInfo?$filter=eMail eq '{email}'&$select=EmployeeID |
-| createOrder | POST PurchaseOrders |
-| logout | POST Logout |
+| Sem envio | Pendente; precisa estar preparado para envio |
+| Consultando filial e usuário / Consultando pedido | Preparação em andamento |
+| Enviando | Criação em andamento |
+| Pedido criado / Nota criada | Resposta com DocEntry e DocNum inteiros positivos |
+| Não criado / Não criada | Erro definitivo de consulta ou criação |
+| Dados inválidos | Corrigir planilha |
+| Conferir no SAP | Resultado incerto após tentativa de criação |
 
-As consultas codificam os parâmetros, duplicam apóstrofos OData e seguem as páginas até obter todos os resultados. Links fora da origem/base SAP, ciclos e paginação excessiva são recusados. Cookies B1SESSION/ROUTEID são privados; GET com 401 renova a sessão e repete uma vez. POST não possui repetição automática.
+Timeout, desconexão, HTTP 408/5xx ou sucesso sem identificadores válidos podem indicar resultado incerto. Não reenvie sem confirmar diretamente no SAP. A falha de login inicial preserva os pendentes. A intenção é salva antes do POST; falhas de persistência interrompem o processamento conforme os controles dos trabalhadores.
 
-## Payload
+Na pasta userData (normalmente %APPDATA%/lopes-pedidos-compra-sap/), cada módulo possui seu arquivo:
 
-- CardCode: Código do Fornecedor.
-- DocDate/Data de Documento e DocDueDate/Data de Vencimento em AAAA-MM-DD.
-- NumAtCard: NFSE.
-- BPL_IDAssignedToInvoice: BPLID numérico da consulta por sigla.
-- DocumentsOwner: EmployeeID numérico da consulta por e-mail.
-- U_TX_CodNatRend: Natureza do Rendimento (coluna K), texto obrigatório no cabeçalho do pedido de compra. Preencha como Texto no Excel para preservar zeros à esquerda.
-- Comments: constante Pedido de compra criado via API.
-- DocumentLines: um objeto com ItemCode, Quantity, Price, WarehouseCode, CostingCode e Usage.
-- WarehouseCode: conteúdo obrigatório da coluna Deposito (F), enviado como string, sem derivação do BPLID. Exemplo: BPL_IDAssignedToInvoice: 12 e WarehouseCode: "0007". Preencha como Texto no Excel para preservar zeros à esquerda; não existe consulta de depósito.
-- Usage: constante textual "16".
+| Módulo | Histórico | Relatório XLSX | Colunas |
+| --- | --- | --- | ---: |
+| Pedidos | last-batch.json | Lopes_Resultado_Pedidos_Compra.xlsx | 20 |
+| Notas | last-invoices-batch.json | Lopes_Resultado_Notas_Entrada.xlsx | 14 |
 
-O valor informado em Price é enviado sem multiplicação local pela quantidade. A contabilização, impostos e total do documento são determinados pelo SAP. A base e os cadastros precisam ser homologados antes de uso operacional.
+O relatório inicia com Pedido ou Nota (DocNum criado), seguido das colunas da interface, retorno Service Layer, DocEntry criado e resposta SAP mascarada. A gravação é serializada por módulo via arquivo temporário e renomeação. Falha em um histórico não elimina o outro.
 
-## Resultado e recuperação
+Envios interrompidos são recuperados como incertos. Consultas interrompidas exigem nova importação; pendentes preparados preservam os identificadores. Históricos legados de dez/onze colunas de pedidos mantêm sucessos e resultados incertos; pendentes sem depósito ou natureza exigem correção com o modelo atual.
 
-A tabela tem situação na primeira coluna, cabeçalho fixo, rolagem horizontal/vertical, busca, filtros, paginação e indicadores de linhas lidas/criadas/sem envio/com pendência. Cabeçalhos usam Lopes Sans a 11,7 px. Células de situação permanecem abaixo do cabeçalho durante a rolagem.
+Não há idempotência global entre importações nem consulta transacional de duplicidade. Sucessos, erros definitivos e resultados incertos não são reenviados no mesmo lote. Exporte antes de substituir o histórico. Os arquivos de lote e relatórios contêm dados financeiros e não são cifrados pelo mecanismo de configuração.
 
-Exportar resultado gera XLSX com Pedido na primeira coluna, situação, doze entradas originais, BPLID, WarehouseCode, EmployeeID, retorno SAP, DocEntry e resposta. O número do pedido é DocNum, não DocEntry.
+## Scripts disponíveis
 
-O último lote é salvo em %APPDATA%/lopes-pedidos-compra-sap/last-batch.json, com gravação serializada por arquivo temporário/renomeação. Ao reabrir, envios interrompidos ficam incertos; consultas interrompidas e lotes antigos sem identificação resolvida exigem anexar a planilha novamente. Lotes preparados preservam os IDs consultados para o envio. Lotes antigos de dez ou onze colunas mantêm pedidos criados e envios incertos no histórico. Pendentes sem Deposito ou Natureza do Rendimento ficam inválidas e exigem reimportação com o novo modelo, sem inferir esses campos a partir de outros dados. O histórico contém dados financeiros e não é uma auditoria contábil completa. Confira o SAP antes de reimportar linhas para evitar duplicidade, especialmente resultados incertos. Não existe uma chave de idempotência transacional no endpoint padrão usado.
-
-## Segurança e build
-
-O pipeline dos projetos anteriores foi reutilizado. Todos os comandos distribuíveis cifram integralmente o .env com node:crypto AES-256-GCM, chave aleatória de 32 bytes por build, IV aleatório de 12 bytes e tag de 16 bytes, com envelope Base64 autenticado. O runtime ofuscado recompõe material de chave separado do envelope e funciona em outras máquinas sem servidor de descriptografia.
-
-Em desenvolvimento, usa .env local. Em produção, app.isPackaged exige resources/.env.enc e o runtime correspondente. O Main autentica/descriptografa em memória com dotenv.parse; não recria .env no disco nem faz fallback para plaintext. Configuração ausente, adulterada ou com chave incorreta encerra a inicialização com erro seguro.
-
-Renderer sem Node, contextIsolation=true, sandbox=true, CSP local e bloqueio de navegação/janelas externas. Preload expõe somente as ações da aplicação. Credenciais não são enviadas por IPC. Erros e retornos passam por mascaramento de credenciais e sessão.
-
-Build protegido habilita ASAR, inclui somente arquivos necessários, exclui .env aberto, chaves, mapas e scripts de build, valida autenticação e inspeciona ZIP/portátil/Setup. Falhas interrompem o build. SECURITY-VALIDATION.json acompanha os distribuíveis aprovados; os temporários desse build são removidos.
-
-**Uma chave distribuída junto à aplicação pode ser recuperada por engenharia reversa, independentemente da ofuscação.** ASAR e ofuscação não são criptografia nem proteção absoluta. Ao alterar credenciais/base, gere e distribua o pacote completo; não misture app.asar e .env.enc de builds diferentes. O .gitignore protege configuração, staging e artefatos. Executáveis sem certificado de assinatura de código configurado.
-
-## Organização
-
-| Caminho | Responsabilidade |
+| Comando | Finalidade |
 | --- | --- |
-| electron/domain.cjs | Campos, validação, datas/números, payload e recuperação |
-| electron/spreadsheet.cjs | Leitura, modelo e exportação |
-| electron/service-layer.cjs | Consultas e criação do módulo de pedidos |
-| electron/service-client.cjs | Sessão, cookies, HTTP, paginação e logout compartilhados |
-| electron/modules/invoices/ | Domínio, Excel, consultas, payload e processamento de notas |
-| electron/modules.cjs / batch-store.cjs | Registro de módulos e persistência isolada |
-| electron/processor.cjs | Trabalhadores, cache, estados e persistência antes do POST |
-| electron/main.cjs / preload.cjs | Janela, IPC, bloqueio de operações e histórico |
-| electron/config.cjs / redact.cjs | Configuração privada e mascaramento |
-| src/ | Hub, telas de pedidos/notas, componentes e estilos Lopes |
-| scripts/security/ | Criptografia, runtime e inspeção de distribuíveis |
-| tests/ e scripts/verify-ui.cjs | Regressão e Electron real com SAP simulado |
+| npm start | Iniciar aplicação |
+| npm test | Executar suíte completa |
+| npm run test:security | Testes de segurança |
+| npm run test:ui | Interface com SAP simulado |
+| npm run test:ui:packaged | Interface empacotada |
+| npm run build | ZIP |
+| npm run build:portable | Portátil |
+| npm run build:installer | Setup NSIS |
+| npm run build:all | Todos os formatos |
 
-## Identidade e validação
+## Build e distribuição
 
-Manual LOPES_ManualdaMarca_12jun20.pdf lido integralmente, 60 páginas. Logo fornecido preservado em cor/proporção/opacidade e área de proteção; fontes Lopes Sans locais. Paleta principal #eb194b, branco/preto; verde #46dcaa para sucesso e cores secundárias como apoio. Born Ready, fotos e grafismos não foram adicionados à interface operacional.
+| Formato | Diretório |
+| --- | --- |
+| ZIP | dist/secure/zip |
+| Portátil | dist/secure/portable |
+| NSIS | dist/secure/nsis |
+| Todos | dist/secure/all |
 
-Testes usam somente credenciais fictícias e SAP simulado. Cobrem payload, obrigatoriedade, datas, valores brasileiros, cache, cinco linhas simultâneas, isolamento de erros, logout, persistência, retorno incerto, Excel, configuração cifrada e inspeção. O teste visual confere as mesmas funcionalidades no Electron e pode ser repetido no executável de produção. Nenhum pedido real é criado pelos testes; homologação SAP e em outro computador físico depende do ambiente de destino.
+```powershell
+npm run build:all
+```
 
-## Tipos enviados no JSON
+Distribua o ZIP completo, o portátil ou o Setup. No ZIP, extraia tudo e execute Lopes Pedidos de Compra SAP.exe. O computador de destino não necessita Node.js. Os dois modelos Excel e LEIA-ME.md acompanham os distribuíveis. Produto: Lopes Pedidos de Compra SAP; appId: br.com.lopes.pedidoscomprasap. O instalador mantém a identidade de instalação anterior. Não há certificado de assinatura de código configurado.
 
-CardCode, DocDate, DocDueDate, Comments, NumAtCard e U_TX_CodNatRend são strings; DocumentsOwner e BPL_IDAssignedToInvoice são números. Em DocumentLines, ItemCode, WarehouseCode, CostingCode e Usage são strings, e Quantity e Price são números. O montador do payload converte e valida os valores nessa fronteira, inclusive quando códigos numéricos chegam pela planilha.
-#   S A P - E l e c t r o n - C r i a - o D e P e d i d o D e C o m p r a - N F s  
- 
+O build direto por electron-builder é bloqueado; use os scripts npm. O módulo windows-builder.cjs oferece compatibilidade de geração do desinstalador NSIS usando interfaces internas do empacotador; revalide essa adaptação em upgrades e homologue instalação/desinstalação no destino.
+
+## Configuração protegida
+
+O orquestrador cifra integralmente os bytes do .env usando somente APIs nativas de node:crypto.
+
+| Parâmetro | Implementação |
+| --- | --- |
+| Algoritmo | AES-256-GCM |
+| Chave | 32 bytes aleatórios por build |
+| IV | 12 bytes aleatórios |
+| Tag | 16 bytes |
+| Envelope | JSON v, alg, iv, tag, data; Base64 nos campos binários |
+| AAD | Identificador versionado e autenticado |
+| Configuração | resources/.env.enc |
+| Runtime | electron/secure-runtime.cjs, gerado dentro de app.asar |
+
+```mermaid
+flowchart TD
+    A[".env original"] --> B["Gerar chave e IV / cifrar"]
+    B --> C["Validar round-trip autenticado"]
+    C --> D["Staging exclusivo: envelope e runtime"]
+    D --> E["Empacotar com ASAR"]
+    E --> F["Inspecionar ASAR e arquivos"]
+    F --> G["Validar ZIP e payloads Portable / NSIS"]
+    G --> H{"Validação aprovada?"}
+    H -->|Sim| I["Artefatos + SECURITY-VALIDATION.json"]
+    H -->|Não| J["Interromper build e limpar saída inválida"]
+```
+
+O pipeline prepara os modelos e instruções, exclui .env legível, chaves, mapas de código e scripts de build, inspeciona artefatos e confere hashes. O staging temporário é removido. O runtime reconstrói material de chave mascarado e autentica o envelope antes de interpretar a configuração. Não há vínculo a máquina ou usuário nem servidor de descriptografia.
+
+Na versão empacotada, a configuração é autenticada e descriptografada em memória exclusivamente no Main; ausência, adulteração ou incompatibilidade interrompem a inicialização. Não há reconstrução de .env em disco ou fallback para plaintext. Overrides herdados são mantidos em snapshot privado; chaves da configuração são removidas do ambiente herdável antes da janela. Credenciais não são publicadas pelo IPC.
+
+Para atualizar a configuração embarcada, altere a origem e refaça o build completo. Não misture ASAR e envelope de builds diferentes. Não versione configuração, chaves, staging ou artefatos sensíveis.
+
+> **Limite de segurança:** uma chave distribuída junto à aplicação pode ser recuperada por engenharia reversa. ASAR e ofuscação não constituem criptografia por si mesmos. O mecanismo reduz exposição casual, mas não impede inspeção de memória ou recuperação por quem controla o computador. Para manter segredos fora do cliente, considere um backend autenticado com credenciais no servidor.
+
+## Segurança e boas práticas
+
+- HTTPS com validação de certificado habilitada.
+- ContextIsolation e sandbox ativos; Node Integration desabilitado no Renderer.
+- IPC restrito e validado por origem; navegação externa bloqueada.
+- Mascaramento de credenciais e sessão em erros e retornos.
+- Permissões mínimas, confirmação da base e homologação de regras fiscais e contábeis.
+- Conferência de aprovação e disponibilidade dos documentos-base antes de criar notas.
+- Proteção dos relatórios, planilhas e históricos locais.
+
+## Testes e validação
+
+```powershell
+npm test
+npm run test:security
+npm run test:ui
+npm run test:ui:packaged
+```
+
+O [CHANGELOG.md](CHANGELOG.md) registra, em 14/12/2026, 40 testes aprovados na versão 1.1.1, regressão Electron em desenvolvimento e empacotado, geração e inspeção dos três distribuíveis e conferência dos novos campos e hashes. São resultados históricos, não uma nova execução. Os testes utilizam SAP simulado e credenciais fictícias; não criam pedidos ou notas reais.
+
+Homologação no SAP efetivo, instalação em outro computador e validação fiscal continuam necessárias.
+
+## Documentação e histórico
+
+- [Manual operacional EBC (PDF)](documentacao/Cria%C3%A7%C3%A3o%20de%20pedidos%20e%20notas%20-%20EBC.pdf)
+- [Manual operacional EBC (DOCX)](documentacao/Cria%C3%A7%C3%A3o%20de%20pedidos%20e%20notas%20-%20EBC.docx)
+- [CHANGELOG.md](CHANGELOG.md) — histórico de versões, decisões e validações.
+
+## Projetos relacionados
+
+- [SAP-Electron-Conciliacao](https://github.com/yolmat/SAP-Electron-Conciliacao) — recebimentos em lote.
+- [SAP-Electron-CancelamentoDeCr](https://github.com/yolmat/SAP-Electron-CancelamentoDeCr) — cancelamento de recebimentos.
+- [SAP-Electron-CancelamentoNFs](https://github.com/yolmat/SAP-Electron-CancelamentoNFs) — cancelamento de notas.
+- [SAP-Electron-CriacaoDePedidos](https://github.com/yolmat/SAP-Electron-CriacaoDePedidos) — pedidos de venda.
+
+## Referências
+
+- [SAP Business One — Service Layer API Reference](https://help.sap.com/doc/056f69366b5345a386bb8149f1700c19/10.0/en-US/Service%20Layer%20API%20Reference.html)
+- [SAP SDK — SequenceSerial](https://help.sap.com/doc/089315d8d0f8475a9fc84fb919b501a3/10.0/en-US/SDKhelp/SAPbobsCOM~Documents~SequenceSerial.html)
+- [Electron](https://www.electronjs.org/docs/latest/)
+- [Node.js — Crypto](https://nodejs.org/docs/latest-v24.x/api/crypto.html)
+- [ExcelJS](https://github.com/exceljs/exceljs)
+- [electron-builder](https://www.electron.build/)
+
+---
+
+<div align="center">
+  <strong>Lopes Pedidos de Compra SAP</strong><br>
+  Automação de processos financeiros e fiscais · SAP Business One
+</div>
