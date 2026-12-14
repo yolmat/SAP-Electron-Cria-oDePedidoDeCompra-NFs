@@ -1,5 +1,5 @@
 const FIELDS=[
- ["Código do Fornecedor","CardCode","text"],["Data de Documento","DocDate","date"],["Data de Vencimento","DocDueDate","date"],["NFSE","NumAtCard","text"],["Sigla da Empresa Lopes","branch","text"],["Deposito","WarehouseCode","text"],["Item","ItemCode","text"],["Quantidade","Quantity","number"],["Valor do Pedido","Price","money"],["Centro de Custo","CostingCode","text"],["Usuário","ownerEmail","email"]
+ ["Código do Fornecedor","CardCode","text"],["Data de Documento","DocDate","date"],["Data de Vencimento","DocDueDate","date"],["NFSE","NumAtCard","text"],["Sigla da Empresa Lopes","branch","text"],["Deposito","WarehouseCode","text"],["Item","ItemCode","text"],["Quantidade","Quantity","number"],["Valor do Pedido","Price","money"],["Centro de Custo","CostingCode","text"],["Natureza do Rendimento","U_TX_CodNatRend","text"],["Usuário","ownerEmail","email"]
 ];
 const HEADERS=FIELDS.map(f=>f[0]),TABLE_HEADERS=["Situação",...HEADERS,"BPLID (empresa)","WarehouseCode (depósito)","EmployeeID (usuário)"];
 const LABELS={pending:"Sem envio",lookup:"Consultando filial e usuário",sending:"Enviando",success:"Pedido criado",invalid:"Dados inválidos",error:"Não criado",uncertain:"Conferir no SAP"};
@@ -16,8 +16,23 @@ function parseRow(values,id){const row={id,display:Array.from({length:HEADERS.le
 function payload(data,branchId,ownerId){
  if(!Number.isSafeInteger(branchId)||branchId<=0||!Number.isSafeInteger(ownerId)||ownerId<=0)throw new Error("Identificadores SAP inválidos.");
  const required=(value,name)=>{const result=text(value);if(!result)throw new Error(name+" obrigatório.");return result;};
- return {CardCode:required(data.CardCode,"CardCode"),DocDate:date(data.DocDate),DocDueDate:date(data.DocDueDate),NumAtCard:required(data.NumAtCard,"NumAtCard"),BPL_IDAssignedToInvoice:branchId,DocumentsOwner:ownerId,Comments:"Pedido de compra criado via API",DocumentLines:[{ItemCode:required(data.ItemCode,"ItemCode"),Quantity:number(data.Quantity),Price:number(data.Price,true),WarehouseCode:required(data.WarehouseCode,"WarehouseCode"),CostingCode:required(data.CostingCode,"CostingCode"),Usage:"16"}]};
+ return {CardCode:required(data.CardCode,"CardCode"),DocDate:date(data.DocDate),DocDueDate:date(data.DocDueDate),NumAtCard:required(data.NumAtCard,"NumAtCard"),BPL_IDAssignedToInvoice:branchId,DocumentsOwner:ownerId,U_TX_CodNatRend:required(data.U_TX_CodNatRend,"U_TX_CodNatRend"),Comments:"Pedido de compra criado via API",DocumentLines:[{ItemCode:required(data.ItemCode,"ItemCode"),Quantity:number(data.Quantity),Price:number(data.Price,true),WarehouseCode:required(data.WarehouseCode,"WarehouseCode"),CostingCode:required(data.CostingCode,"CostingCode"),Usage:"16"}]};
 }
-function isPrepared(row){return typeof row.data?.WarehouseCode==="string"&&row.data.WarehouseCode.trim()!==""&&row.prepared===true&&Number.isSafeInteger(row.branchId)&&row.branchId>0&&Number.isSafeInteger(row.ownerId)&&row.ownerId>0;}
-function recoverRows(rows){if(!Array.isArray(rows)||rows.some(r=>!r||!Number.isSafeInteger(r.id)||!Array.isArray(r.display)||![HEADERS.length,HEADERS.length-1].includes(r.display.length)||!Object.hasOwn(LABELS,r.status)))throw new Error("Lote salvo inválido.");for(const row of rows){if(row.display.length===HEADERS.length-1){row.display.splice(5,0,"");if(row.data)delete row.data.WarehouseCode;row.prepared=false;}if(row.status==="sending")Object.assign(row,{status:"uncertain",message:"Envio interrompido. Confira no SAP antes de reimportar."});if(row.status==="lookup")Object.assign(row,{status:"pending",prepared:false,message:"Sem envio — consulta interrompida. Anexe novamente a planilha."});if(row.status==="pending"){const verified=parseRow(FIELDS.map(([,key],i)=>row.data?.[key]??row.display[i]),row.id);if(verified.status==="invalid")Object.assign(row,{status:"invalid",message:verified.message});else {row.data=verified.data;if(!isPrepared(row))row.prepared=false;}}}return rows;}
+function isPrepared(row){return typeof row.data?.U_TX_CodNatRend==="string"&&row.data.U_TX_CodNatRend.trim()!==""&&typeof row.data?.WarehouseCode==="string"&&row.data.WarehouseCode.trim()!==""&&row.prepared===true&&Number.isSafeInteger(row.branchId)&&row.branchId>0&&Number.isSafeInteger(row.ownerId)&&row.ownerId>0;}
+function recoverRows(rows){
+ if(!Array.isArray(rows)||rows.some(r=>!r||!Number.isSafeInteger(r.id)||!Array.isArray(r.display)||![10,11,HEADERS.length].includes(r.display.length)||!Object.hasOwn(LABELS,r.status)))throw new Error("Lote salvo inválido.");
+ for(const row of rows){
+  // Históricos anteriores: dez colunas sem depósito; onze sem natureza do rendimento.
+  if(row.display.length===10){row.display.splice(5,0,"");if(row.data)delete row.data.WarehouseCode;row.prepared=false;}
+  if(row.display.length===11){row.display.splice(10,0,"");if(row.data)delete row.data.U_TX_CodNatRend;row.prepared=false;}
+  if(row.status==="sending")Object.assign(row,{status:"uncertain",message:"Envio interrompido. Confira no SAP antes de reimportar."});
+  if(row.status==="lookup")Object.assign(row,{status:"pending",prepared:false,message:"Sem envio — consulta interrompida. Anexe novamente a planilha."});
+  if(row.status==="pending"){
+   const verified=parseRow(FIELDS.map(([,key],i)=>row.data?.[key]??row.display[i]),row.id);
+   if(verified.status==="invalid")Object.assign(row,{status:"invalid",prepared:false,message:verified.message});
+   else {row.data=verified.data;if(!isPrepared(row))row.prepared=false;}
+  }
+ }
+ return rows;
+}
 module.exports={FIELDS,HEADERS,TABLE_HEADERS,LABELS,parseRow,payload,recoverRows,text,number,date,isPrepared,extraValues:row=>[row.branchId??"",row.data?.WarehouseCode==null?"":text(row.data.WarehouseCode),row.ownerId??""]};
